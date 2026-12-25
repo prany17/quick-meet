@@ -12,10 +12,12 @@ export const AuthProvider = ({ children }) => {
       const parsed = JSON.parse(raw);
 
       // ensure both fields exist
-      return {
+      const loaded = {
         user: parsed.user || null,
         token: parsed.token || null,
       };
+      if (loaded.token) setAuthToken(loaded.token);
+      return loaded;
     } catch {
       return { user: null, token: null };
     }

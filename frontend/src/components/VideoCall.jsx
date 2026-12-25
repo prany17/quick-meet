@@ -4,7 +4,9 @@ import { io } from "socket.io-client";
 import { AuthContext } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 
-const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+const BACKEND = (
+  import.meta.env.VITE_BACKEND_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
 // Basic STUN server; add TURN for production if needed
 const ICE_CONFIG = {

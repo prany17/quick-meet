@@ -10,7 +10,7 @@ function PrivateRoute({ children }) {
   const { auth } = useContext(AuthContext);
 
   // auth.token is the REAL login check
-  if (auth?.token === null) {
+  if (!auth?.token) {
     return <Navigate to="/login" replace />;
   }
 

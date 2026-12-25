@@ -53,6 +53,15 @@ app.use(
 
 app.use(express.json());
 
+// ---------- HEALTH CHECK ----------
+app.get("/", (_req, res) => {
+  res.json({ status: "ok", service: "quick-meet-backend" });
+});
+
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok", uptime: process.uptime() });
+});
+
 // ---------- API ROUTES ----------
 app.use("/api/auth", authRoutes);
 app.use("/api/room", roomRoutes);
@@ -72,6 +81,8 @@ io.on("connection", (socket) => {
 
   socket.on("join-room", ({ roomId, userId }) => {
     socket.join(roomId);
+    socket.data.roomId = roomId;
+    socket.data.userId = userId;
 
     const clients = io.sockets.adapter.rooms.get(roomId);
     const count = clients ? clients.size : 0;
@@ -88,6 +99,9 @@ io.on("connection", (socket) => {
 
   socket.on("leave-room", ({ roomId, userId }) => {
     socket.leave(roomId);
+    if (socket.data.roomId === roomId) {
+      socket.data.roomId = null;
+    }
     socket.to(roomId).emit("user-disconnected", userId);
   });
 
@@ -105,6 +119,11 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
+    if (socket.data.roomId) {
+      socket
+        .to(socket.data.roomId)
+        .emit("user-disconnected", socket.data.userId || socket.id);
+    }
     console.log("❌ User disconnected:", socket.id);
   });
 });

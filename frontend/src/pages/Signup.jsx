@@ -3,15 +3,15 @@ import { useNavigate, Link } from "react-router-dom";
 import { API } from "../api/api";
 
 export default function Signup() {
-  const [name, setName] = useState("Test User");
-  const [email, setEmail] = useState("test@example.com");
-  const [password, setPassword] = useState("123456");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const navigate = useNavigate();
 
   const handle = async (e) => {
     e.preventDefault();
     try {
-      await API.post("/auth/signup", { name, email, password });
+      await API.post("/auth/register", { name, email, password });
       alert("Signup successful — please login");
       navigate("/login");
     } catch (err) {
@@ -33,6 +33,7 @@ export default function Signup() {
         <input
           className="w-full p-3 mb-3 rounded bg-gray-700"
           placeholder="Email"
+          type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required

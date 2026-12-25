@@ -6,10 +6,11 @@ import { nanoid } from "nanoid";
 export const createRoom = async (req, res) => {
   try {
     const roomId = nanoid(10);
+    const userId = req.user._id;
     const newRoom = await Room.create({
       roomId,
-      createdBy: req.body.userId,
-      participants: [req.body.userId],
+      createdBy: userId,
+      participants: [userId],
     });
     res.status(201).json(newRoom);
   } catch (error) {
@@ -23,12 +24,18 @@ export const createRoom = async (req, res) => {
 // @route POST /api/room/join
 export const joinRoom = async (req, res) => {
   try {
-    const { roomId, userId } = req.body;
+    const roomId = req.body.roomId?.trim();
+    const userId = req.user._id;
+
+    if (!roomId) {
+      return res.status(400).json({ message: "Room ID is required" });
+    }
+
     const room = await Room.findOne({ roomId });
 
     if (!room) return res.status(404).json({ message: "Room not found" });
 
-    if (!room.participants.includes(userId)) {
+    if (!room.participants.some((id) => id.equals(userId))) {
       room.participants.push(userId);
       await room.save();
     }

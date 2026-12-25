@@ -1,20 +1,42 @@
 import React, { useContext, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
+import { API } from "../api/api";
 
 export default function Dashboard() {
   const { logout, auth } = useContext(AuthContext);
   const [roomId, setRoomId] = useState("");
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  const createRoom = () => {
-    const id = Math.random().toString(36).slice(2, 9);
-    navigate(`/room/${id}`);
+  const createRoom = async () => {
+    setLoading(true);
+    try {
+      const { data } = await API.post("/room/create");
+      navigate(`/room/${data.roomId}`);
+    } catch (err) {
+      alert(
+        "Failed to create room: " + (err.response?.data?.message || err.message)
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const joinRoom = () => {
-    if (!roomId.trim()) return alert("Enter room id");
-    navigate(`/room/${roomId.trim()}`);
+  const joinRoom = async () => {
+    const trimmed = roomId.trim();
+    if (!trimmed) return alert("Enter room id");
+    setLoading(true);
+    try {
+      const { data } = await API.post("/room/join", { roomId: trimmed });
+      navigate(`/room/${data.roomId}`);
+    } catch (err) {
+      alert(
+        "Failed to join room: " + (err.response?.data?.message || err.message)
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -41,10 +63,18 @@ export default function Dashboard() {
           value={roomId}
           onChange={(e) => setRoomId(e.target.value)}
         />
-        <button onClick={joinRoom} className="px-4 py-2 bg-blue-600 rounded">
+        <button
+          onClick={joinRoom}
+          disabled={loading}
+          className="px-4 py-2 bg-blue-600 rounded disabled:opacity-50"
+        >
           Join
         </button>
-        <button onClick={createRoom} className="px-4 py-2 bg-green-600 rounded">
+        <button
+          onClick={createRoom}
+          disabled={loading}
+          className="px-4 py-2 bg-green-600 rounded disabled:opacity-50"
+        >
           Create
         </button>
       </div>

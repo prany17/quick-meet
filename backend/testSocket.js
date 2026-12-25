@@ -9,7 +9,7 @@ const socket = io("http://localhost:5000", {
 socket.on("connect", () => {
   console.log("✅ Connected! ID:", socket.id);
 
-  socket.emit("join-room", "testRoom", "client1");
+  socket.emit("join-room", { roomId: "testRoom", userId: "client1" });
   console.log("📤 Sent join-room");
 });
 
