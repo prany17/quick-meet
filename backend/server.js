@@ -6,6 +6,7 @@ import dotenv from "dotenv";
 import connectDB from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
 import roomRoutes from "./routes/roomRoutes.js";
+import { verifyTokenAndSession } from "./middleware/authMiddleware.js";
 
 dotenv.config();
 connectDB();
@@ -76,53 +77,143 @@ const io = new Server(server, {
   },
 });
 
-io.on("connection", (socket) => {
-  console.log("🔌 User connected:", socket.id);
+// Authenticate every Socket.IO connection using JWT + active session check
+io.use(async (socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+    if (!token) return next(new Error("Unauthorized: no token"));
+    const user = await verifyTokenAndSession(token);
+    if (!user) return next(new Error("Unauthorized: session expired"));
+    socket.data.userId = user._id.toString();
+    socket.data.userName = user.name;
+    next();
+  } catch {
+    next(new Error("Unauthorized: invalid token"));
+  }
+});
 
-  socket.on("join-room", ({ roomId, userId }) => {
+const getRoomParticipants = (roomId) => {
+  const clientIds = io.sockets.adapter.rooms.get(roomId);
+  if (!clientIds) return [];
+  const participants = [];
+  for (const id of clientIds) {
+    const s = io.sockets.sockets.get(id);
+    if (s) {
+      participants.push({
+        socketId: s.id,
+        userId: s.data.userId,
+        name: s.data.userName,
+      });
+    }
+  }
+  return participants;
+};
+
+io.on("connection", (socket) => {
+  console.log("🔌 User connected:", socket.id, socket.data.userName);
+
+  socket.on("join-room", ({ roomId }) => {
+    if (!roomId) return;
+
+    // If this socket is already in the room, ignore duplicate join
+    if (socket.data.roomId === roomId) return;
+
+    const participants = getRoomParticipants(roomId);
+
+    // Block same user joining the same room in multiple tabs/windows
+    const alreadyInRoom = participants.some(
+      (p) => p.userId === socket.data.userId && p.socketId !== socket.id
+    );
+    if (alreadyInRoom) {
+      socket.emit("join-error", {
+        code: "ALREADY_IN_ROOM",
+        message: "You are already in this room in another tab or window.",
+      });
+      return;
+    }
+
+    // Enforce 1-on-1 room capacity (max 2 users)
+    if (participants.length >= 2) {
+      socket.emit("join-error", {
+        code: "ROOM_FULL",
+        message: "This room is full. Only 2 participants are allowed per call.",
+      });
+      return;
+    }
+
     socket.join(roomId);
     socket.data.roomId = roomId;
-    socket.data.userId = userId;
 
-    const clients = io.sockets.adapter.rooms.get(roomId);
-    const count = clients ? clients.size : 0;
+    const updated = getRoomParticipants(roomId);
+    console.log(
+      `📞 ${socket.data.userName} joined room ${roomId} (${updated.length}/2)`
+    );
 
-    console.log(`📞 ${userId} joined room ${roomId} (${count} clients)`);
+    socket.emit("room-joined", { roomId, participants: updated });
 
-    if (count === 2) {
-      // Pick caller (first user in the room)
-      const caller = Array.from(clients)[0];
-
-      io.to(roomId).emit("ready-for-call", { creator: caller });
+    if (updated.length === 2) {
+      const caller = updated[0].socketId;
+      io.to(roomId).emit("ready-for-call", {
+        creator: caller,
+        participants: updated,
+      });
     }
   });
 
-  socket.on("leave-room", ({ roomId, userId }) => {
+  socket.on("leave-room", ({ roomId }) => {
+    if (!roomId) return;
     socket.leave(roomId);
     if (socket.data.roomId === roomId) {
       socket.data.roomId = null;
     }
-    socket.to(roomId).emit("user-disconnected", userId);
+    socket.to(roomId).emit("user-disconnected", {
+      userId: socket.data.userId,
+      name: socket.data.userName,
+    });
   });
 
-  socket.on("offer", (data) => socket.to(data.roomId).emit("offer", data));
+  socket.on("offer", (data) => {
+    if (data?.roomId && socket.data.roomId === data.roomId) {
+      socket.to(data.roomId).emit("offer", {
+        offer: data.offer,
+        from: socket.data.userName,
+      });
+    }
+  });
 
-  socket.on("answer", (data) => socket.to(data.roomId).emit("answer", data));
+  socket.on("answer", (data) => {
+    if (data?.roomId && socket.data.roomId === data.roomId) {
+      socket.to(data.roomId).emit("answer", {
+        answer: data.answer,
+        from: socket.data.userName,
+      });
+    }
+  });
 
-  socket.on("candidate", (data) =>
-    socket.to(data.roomId).emit("candidate", data)
-  );
+  socket.on("candidate", (data) => {
+    if (data?.roomId && socket.data.roomId === data.roomId) {
+      socket.to(data.roomId).emit("candidate", { candidate: data.candidate });
+    }
+  });
 
   socket.on("send-message", (data) => {
-    const { roomId, ...msg } = data;
-    io.to(roomId).emit("receive-message", msg);
+    if (!data?.roomId || socket.data.roomId !== data.roomId) return;
+    const text = String(data.text || "").trim();
+    if (!text) return;
+    io.to(data.roomId).emit("receive-message", {
+      from: socket.data.userName,
+      userId: socket.data.userId,
+      text: text.slice(0, 1000),
+      time: Date.now(),
+    });
   });
 
   socket.on("disconnect", () => {
     if (socket.data.roomId) {
-      socket
-        .to(socket.data.roomId)
-        .emit("user-disconnected", socket.data.userId || socket.id);
+      socket.to(socket.data.roomId).emit("user-disconnected", {
+        userId: socket.data.userId,
+        name: socket.data.userName,
+      });
     }
     console.log("❌ User disconnected:", socket.id);
   });

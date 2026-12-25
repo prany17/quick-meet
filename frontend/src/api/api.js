@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const BACKEND_URL = (
+export const BACKEND_URL = (
   import.meta.env.VITE_BACKEND_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
@@ -14,4 +14,10 @@ export const setAuthToken = (token) => {
   } else {
     delete API.defaults.headers.common["Authorization"];
   }
+};
+
+// Lightweight health ping to wake up free-tier hosting (Render)
+export const pingServer = async () => {
+  const res = await fetch(`${BACKEND_URL}/health`, { method: "GET" });
+  return res.ok;
 };
